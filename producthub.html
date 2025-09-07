@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productivity Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Google API Scripts -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            background-color: #f3f4f6; /* gray-100 */
+        }
+        .widget {
+            background-color: #ffffff; /* white */
+            border-radius: 1.5rem;
+            padding: 1rem; /* p-4 */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        @media (min-width: 640px) {
+            .widget {
+                padding: 1.5rem; /* sm:p-6 */
+            }
+        }
+        /* Hourglass styles from previous version, slightly adjusted */
+        .hourglass-frame {
+            position: relative;
+            padding: 15px 0;
+            filter: drop-shadow(0 10px 8px rgba(0,0,0,0.1));
+            margin: auto;
+        }
+        .hourglass-frame::before,
+        .hourglass-frame::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 150px;
+            height: 15px;
+            background: #ca8a04; /* yellow-600 */
+            border-radius: 5px;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.2), 0 2px 2px rgba(0,0,0,0.1);
+            border: 2px solid #854d0e; /* amber-800 */
+        }
+        .hourglass-frame::before { top: 0; }
+        .hourglass-frame::after { bottom: 0; }
+        .hourglass {
+            width: 130px;
+            height: 300px;
+            position: relative;
+            transform-origin: center;
+            transition: transform 0.8s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+            background: rgba(0, 0, 0, 0.05);
+            border-left: 10px solid #ca8a04; /* yellow-600 */
+            border-right: 10px solid #ca8a04; /* yellow-600 */
+            border-radius: 60px / 40px;
+            overflow: hidden;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.1);
+        }
+        .hourglass.flipping { transform: rotate(180deg); }
+        .top-bulb, .bottom-bulb {
+            width: 100%; height: 50%; background: transparent; border: none;
+            position: absolute; overflow: hidden; clip-path: none;
+        }
+        .top-bulb { top: 0; }
+        .bottom-bulb { bottom: 0; }
+        .sand {
+            position: absolute; left: 0; width: 100%;
+            background-color: #14b8a6; /* teal-500 */
+            transition: height 0.1s linear;
+        }
+        #top-sand { bottom: 0; height: 100%; }
+        #bottom-sand { top: 0; height: 0%; }
+        #sand-stream {
+            position: absolute; top: 147px; left: 50%; width: 3px; height: 6px;
+            background-color: #14b8a6; /* teal-500 */
+            transform: translateX(-50%); z-index: 10; opacity: 0;
+            transition: opacity 0.2s;
+        }
+        #sand-stream.active {
+            opacity: 1;
+            animation: fall 0.1s linear infinite;
+        }
+        @keyframes fall {
+            0% { transform: translate(-50%, 0); }
+            100% { transform: translate(-50%, 6px); }
+        }
+        /* Custom scrollbar for todo list */
+        #todo-list::-webkit-scrollbar, #calendar-events::-webkit-scrollbar { width: 8px; }
+        #todo-list::-webkit-scrollbar-track, #calendar-events::-webkit-scrollbar-track { background: #e5e7eb; border-radius: 10px; }
+        #todo-list::-webkit-scrollbar-thumb, #calendar-events::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 10px; }
+        #todo-list::-webkit-scrollbar-thumb:hover, #calendar-events::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 sm:p-6 lg:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8">
+            <h1 id="greeting" class="text-3xl sm:text-4xl font-bold tracking-tight">Good Morning!</h1>
+            <p class="text-gray-500 mt-2">Welcome to your Productivity Hub. Let's make today count.</p>
+        </header>
+
+        <!-- Main Grid Layout -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            
+            <!-- Left Column: Info & Calendar -->
+            <div class="md:col-span-2 lg:col-span-1 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-8">
+                <div class="widget sm:col-span-2 md:col-span-1">
+                    <h2 class="text-xl sm:text-2xl font-bold mb-4">At a Glance</h2>
+                    <div id="time-display" class="text-4xl sm:text-5xl font-mono mb-2">12:00:00 PM</div>
+                    <div id="weather-display" class="text-base sm:text-lg text-gray-500">
+                        <svg class="w-6 h-6 inline-block mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-2-9.75V10a3 3 0 00-3-3h-1m-4 5.75V15m3-3V15m0-9v.01"></path></svg>
+                        <span>Loading weather...</span>
+                    </div>
+                </div>
+                <div class="widget">
+                    <h2 class="text-2xl font-bold mb-4">Calendar Events</h2>
+                    <div id="auth-container">
+                        <p class="text-gray-400 mb-4">Connect your Google Calendar to see upcoming events.</p>
+                        <button id="authorize_button" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105">
+                            Sync with Google Calendar
+                        </button>
+                    </div>
+                    <div id="signout_container" class="hidden">
+                         <button id="signout_button" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105">
+                            Sign Out
+                        </button>
+                    </div>
+                    <div id="calendar-events" class="mt-4 space-y-2 overflow-y-auto" style="max-height: 200px;">
+                        <!-- Events will be listed here -->
+                    </div>
+                </div>
+                 <!-- Pomodoro Timer -->
+                <div class="widget">
+                    <h2 class="text-xl sm:text-2xl font-bold mb-4">Pomodoro Timer</h2>
+                    <div id="pomodoro-display" class="text-5xl sm:text-6xl font-mono text-center mb-4">25:00</div>
+                    <div id="pomodoro-status" class="text-center text-amber-500 mb-4 font-semibold">Time to focus!</div>
+                    <div class="grid grid-cols-3 gap-4">
+                        <button id="pomo-start-button" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg">Start</button>
+                        <button id="pomo-pause-button" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-3 rounded-lg">Pause</button>
+                        <button id="pomo-reset-button" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-3 rounded-lg">Reset</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Column: Hourglass -->
+            <div class="lg:col-span-1 widget flex flex-col items-center justify-center">
+                <h2 class="text-xl sm:text-2xl font-bold mb-4">Hourglass Timer</h2>
+                <div class="relative flex items-center justify-center mb-6">
+                    <div class="hourglass-frame">
+                        <div id="hourglass" class="hourglass">
+                            <div class="top-bulb"><div id="top-sand" class="sand"></div></div>
+                            <div id="sand-stream"></div>
+                            <div class="bottom-bulb"><div id="bottom-sand" class="sand"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div id="hourglass-timer-display" class="text-3xl sm:text-4xl font-mono mb-4">00:00:00</div>
+                <div class="w-full max-w-sm space-y-4">
+                     <div class="flex items-center space-x-2">
+                        <input type="number" id="duration" value="60" min="1" class="w-full bg-gray-200 text-gray-900 p-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-amber-500">
+                        <select id="time-unit" class="bg-gray-200 text-gray-900 p-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-amber-500">
+                            <option value="seconds">Seconds</option>
+                            <option value="minutes">Minutes</option>
+                            <option value="hours">Hours</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <button id="start-button" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg">Start</button>
+                        <button id="pause-button" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg">Pause</button>
+                        <button id="reset-button" class="bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-lg">Reset</button>
+                        <button id="flip-button" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Flip</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: To-Do List -->
+            <div class="lg:col-span-1 widget flex flex-col">
+                <h2 class="text-xl sm:text-2xl font-bold mb-4">To-Do List</h2>
+                <form id="todo-form" class="flex items-center space-x-2 mb-4">
+                    <input type="text" id="todo-input" placeholder="Add a new task..." class="w-full bg-gray-200 text-gray-900 p-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-purple-500">
+                    <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg">Add</button>
+                </form>
+                <div id="todo-list" class="flex-grow space-y-3 overflow-y-auto pr-2" style="max-height: calc(100vh - 200px); min-height: 250px;">
+                    <!-- Tasks will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for notifications -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="widget text-center p-8">
+            <h3 id="modal-title" class="text-2xl font-bold mb-4">Notification</h3>
+            <p id="modal-message">This is a message.</p>
+            <button id="modal-close" class="mt-6 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg">Close</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Setup ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        let app, db, auth, userId;
+        let unsubscribeTodos;
+
+        async function initializeFirebase() {
+            if (Object.keys(firebaseConfig).length > 0) {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        loadTodos();
+                    } else {
+                        try {
+                            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                                await signInWithCustomToken(auth, __initial_auth_token);
+                            } else {
+                                await signInAnonymously(auth);
+                            }
+                        } catch (error) {
+                            console.error("Authentication Error:", error);
+                        }
+                    }
+                });
+            } else {
+                console.warn("Firebase config not found. To-do list will not be saved.");
+                // Use a mock user ID for local-only functionality
+                userId = 'local-user';
+                loadTodos();
+            }
+        }
+        
+        // --- General UI Elements ---
+        const greetingEl = document.getElementById('greeting');
+        const timeDisplayEl = document.getElementById('time-display');
+        const weatherDisplayEl = document.getElementById('weather-display');
+
+        // --- Hourglass Elements ---
+        const hourglass = document.getElementById('hourglass');
+        const topSand = document.getElementById('top-sand');
+        const bottomSand = document.getElementById('bottom-sand');
+        const sandStream = document.getElementById('sand-stream');
+        const hourglassTimerDisplay = document.getElementById('hourglass-timer-display');
+        const startButton = document.getElementById('start-button');
+        const pauseButton = document.getElementById('pause-button');
+        const resetButton = document.getElementById('reset-button');
+        const flipButton = document.getElementById('flip-button');
+        const durationInput = document.getElementById('duration');
+        const timeUnitSelect = document.getElementById('time-unit');
+
+        // --- Pomodoro Elements ---
+        const pomoDisplay = document.getElementById('pomodoro-display');
+        const pomoStatus = document.getElementById('pomodoro-status');
+        const pomoStartBtn = document.getElementById('pomo-start-button');
+        const pomoPauseBtn = document.getElementById('pomo-pause-button');
+        const pomoResetBtn = document.getElementById('pomo-reset-button');
+        
+        // --- To-Do List Elements ---
+        const todoForm = document.getElementById('todo-form');
+        const todoInput = document.getElementById('todo-input');
+        const todoListEl = document.getElementById('todo-list');
+
+        // --- Modal Elements ---
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalClose = document.getElementById('modal-close');
+
+        // --- Google Calendar Elements & Config ---
+        const authorizeButton = document.getElementById('authorize_button');
+        const signoutButton = document.getElementById('signout_button');
+        const authContainer = document.getElementById('auth-container');
+        const signoutContainer = document.getElementById('signout_container');
+        const calendarEventsEl = document.getElementById('calendar-events');
+
+        // IMPORTANT: Replace with your own API Key and Client ID
+        const API_KEY = 'AIzaSyCg6kkgdrCzJikwMaZbBCzHCh-Tocy-nz8';
+        const CLIENT_ID = '787818445753-vgnt805q846781ov5kj6v140crjte4j1.apps.googleusercontent.com';
+        
+        const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly';
+        let tokenClient;
+        let gapiInited = false;
+        let gisInited = false;
+        
+        // --- State Variables ---
+        let hourglassTimer = null, totalDuration = 60, timeLeft = 0, isHourglassRunning = false, isFlipped = false;
+        let pomodoroTimer = null, pomoTimeLeft = 25 * 60, isPomoRunning = false, pomoState = 'work'; // 'work' or 'break'
+        let todos = [];
+        
+        // --- General Functions ---
+        function setGreeting() {
+            const hour = new Date().getHours();
+            if (hour < 12) greetingEl.textContent = 'Good Morning!';
+            else if (hour < 18) greetingEl.textContent = 'Good Afternoon!';
+            else greetingEl.textContent = 'Good Evening!';
+        }
+
+        function updateClock() {
+            timeDisplayEl.textContent = new Date().toLocaleTimeString();
+        }
+
+        function fetchWeather() {
+            // In a real app, you would call a weather API here.
+            // For this example, we'll use a static value for Chennai.
+            weatherDisplayEl.innerHTML = `
+                <svg class="w-6 h-6 inline-block mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                <span>31°C & Sunny in Chennai, IN</span>`;
+        }
+
+        function showModal(title, message) {
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            modal.classList.remove('hidden');
+        }
+
+        modalClose.addEventListener('click', () => modal.classList.add('hidden'));
+
+        // --- Google Calendar Logic ---
+        function gapiLoaded() {
+            gapi.load('client', initializeGapiClient);
+        }
+
+        async function initializeGapiClient() {
+            await gapi.client.init({
+                apiKey: API_KEY,
+                discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"],
+            });
+            gapiInited = true;
+        }
+
+        function gisLoaded() {
+            tokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: CLIENT_ID,
+                scope: SCOPES,
+                callback: '', // defined later
+            });
+            gisInited = true;
+        }
+
+        function handleAuthClick() {
+            tokenClient.callback = async (resp) => {
+                if (resp.error !== undefined) {
+                    throw (resp);
+                }
+                authContainer.classList.add('hidden');
+                signoutContainer.classList.remove('hidden');
+                await listUpcomingEvents();
+            };
+
+            if (gapi.client.getToken() === null) {
+                tokenClient.requestAccessToken({prompt: 'consent'});
+            } else {
+                 tokenClient.requestAccessToken({prompt: ''});
+            }
+        }
+
+        function handleSignoutClick() {
+            const token = gapi.client.getToken();
+            if (token !== null) {
+                google.accounts.oauth2.revoke(token.access_token);
+                gapi.client.setToken('');
+                calendarEventsEl.innerHTML = '';
+                authContainer.classList.remove('hidden');
+                signoutContainer.classList.add('hidden');
+            }
+        }
+
+        async function listUpcomingEvents() {
+            let response;
+            try {
+                const request = {
+                    'calendarId': 'primary',
+                    'timeMin': (new Date()).toISOString(),
+                    'showDeleted': false,
+                    'singleEvents': true,
+                    'maxResults': 10,
+                    'orderBy': 'startTime',
+                };
+                response = await gapi.client.calendar.events.list(request);
+            } catch (err) {
+                calendarEventsEl.innerText = 'Error: ' + err.message;
+                return;
+            }
+
+            const events = response.result.items;
+            if (!events || events.length == 0) {
+                calendarEventsEl.innerText = 'No upcoming events found.';
+                return;
+            }
+            
+            calendarEventsEl.innerHTML = ''; // Clear previous events
+            events.forEach(event => {
+                const when = event.start.dateTime;
+                if (when) {
+                    const eventDate = new Date(when);
+                    const eventEl = document.createElement('div');
+                    eventEl.className = 'bg-gray-200 p-2 rounded-md';
+                    eventEl.innerHTML = `
+                        <p class="font-semibold text-sm">${event.summary}</p>
+                        <p class="text-xs text-gray-600">${eventDate.toLocaleString()}</p>
+                    `;
+                    calendarEventsEl.appendChild(eventEl);
+                }
+            });
+        }
+        
+        // --- Hourglass Timer Logic ---
+        function formatHourglassTime(seconds) {
+            const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
+            const m = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+        
+        function updateHourglassDisplay() {
+            hourglassTimerDisplay.textContent = formatHourglassTime(timeLeft);
+            const percentage = (timeLeft / totalDuration) * 100;
+            const topHeight = isFlipped ? 100 - percentage : percentage;
+            const bottomHeight = isFlipped ? percentage : 100 - percentage;
+            topSand.style.height = `${topHeight}%`;
+            bottomSand.style.height = `${bottomHeight}%`;
+        }
+
+        function getDurationInSeconds() {
+            const value = parseInt(durationInput.value) || 0;
+            const unit = timeUnitSelect.value;
+            if (unit === 'minutes') return value * 60;
+            if (unit === 'hours') return value * 3600;
+            return value;
+        }
+
+        function startHourglass() {
+            if (isHourglassRunning) return;
+            if (timeLeft <= 0) {
+                totalDuration = getDurationInSeconds();
+                timeLeft = totalDuration;
+                if(totalDuration <= 0) return;
+            }
+            isHourglassRunning = true;
+            sandStream.classList.add('active');
+            durationInput.disabled = true;
+            timeUnitSelect.disabled = true;
+            hourglassTimer = setInterval(() => {
+                timeLeft--;
+                updateHourglassDisplay();
+                if (timeLeft <= 0) stopHourglass(true);
+            }, 1000);
+        }
+
+        function pauseHourglass() {
+            if (!isHourglassRunning) return;
+            isHourglassRunning = false;
+            clearInterval(hourglassTimer);
+            sandStream.classList.remove('active');
+            durationInput.disabled = false;
+            timeUnitSelect.disabled = false;
+        }
+        
+        function stopHourglass(finished = false) {
+             isHourglassRunning = false;
+             clearInterval(hourglassTimer);
+             durationInput.disabled = false;
+             timeUnitSelect.disabled = false;
+             if(finished) setTimeout(() => sandStream.classList.remove('active'), 200);
+             else sandStream.classList.remove('active');
+        }
+
+        function resetHourglass() {
+            stopHourglass();
+            totalDuration = getDurationInSeconds();
+            timeLeft = totalDuration;
+            topSand.style.transition = 'height 0.5s ease-in-out';
+            bottomSand.style.transition = 'height 0.5s ease-in-out';
+            if (isFlipped) {
+                topSand.style.height = '0%'; bottomSand.style.height = '100%';
+            } else {
+                topSand.style.height = '100%'; bottomSand.style.height = '0%';
+            }
+            timeLeft = 0;
+            updateHourglassDisplay();
+            setTimeout(() => {
+                topSand.style.transition = 'height 0.1s linear';
+                bottomSand.style.transition = 'height 0.1s linear';
+            }, 500);
+        }
+
+        function flipHourglass() {
+            if (isHourglassRunning) return;
+            hourglass.classList.add('flipping');
+            isFlipped = !isFlipped;
+            setTimeout(() => {
+                hourglass.style.transition = 'none';
+                hourglass.classList.remove('flipping');
+                hourglass.style.transform = 'rotate(0deg)';
+                resetHourglass();
+                setTimeout(() => {
+                   hourglass.style.transition = 'transform 0.8s cubic-bezier(0.68, -0.55, 0.27, 1.55)';
+                }, 50);
+            }, 800);
+        }
+
+        // --- Pomodoro Timer Logic ---
+        const workDuration = 25 * 60;
+        const breakDuration = 5 * 60;
+
+        function formatPomoTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+        
+        function updatePomoDisplay() {
+            pomoDisplay.textContent = formatPomoTime(pomoTimeLeft);
+        }
+
+        function startPomodoro() {
+            if (isPomoRunning) return;
+            isPomoRunning = true;
+            pomodoroTimer = setInterval(() => {
+                pomoTimeLeft--;
+                updatePomoDisplay();
+                if (pomoTimeLeft < 0) {
+                    switchPomoState();
+                }
+            }, 1000);
+        }
+
+        function pausePomodoro() {
+            isPomoRunning = false;
+            clearInterval(pomodoroTimer);
+        }
+
+        function resetPomodoro() {
+            pausePomodoro();
+            pomoState = 'work';
+            pomoTimeLeft = workDuration;
+            pomoStatus.textContent = 'Time to focus!';
+            updatePomoDisplay();
+        }
+
+        function switchPomoState() {
+            pausePomodoro();
+            if (pomoState === 'work') {
+                pomoState = 'break';
+                pomoTimeLeft = breakDuration;
+                pomoStatus.textContent = "Time for a break!";
+                showModal("Break Time!", "Great work! Time for a short 5-minute break.");
+            } else {
+                pomoState = 'work';
+                pomoTimeLeft = workDuration;
+                pomoStatus.textContent = "Time to focus!";
+                showModal("Back to Work!", "Break's over. Let's get back to it!");
+            }
+            updatePomoDisplay();
+        }
+
+        // --- To-Do List Logic ---
+        function renderTodos() {
+            todoListEl.innerHTML = '';
+            if (todos.length === 0) {
+                 todoListEl.innerHTML = `<p class="text-gray-500 text-center">No tasks yet. Add one above!</p>`;
+                 return;
+            }
+            todos.forEach((todo, index) => {
+                const todoItem = document.createElement('div');
+                todoItem.className = `flex items-center justify-between p-3 rounded-lg transition-colors ${todo.completed ? 'bg-green-100' : 'bg-gray-200'}`;
+                todoItem.innerHTML = `
+                    <div class="flex items-center">
+                        <input type="checkbox" data-index="${index}" class="form-checkbox h-5 w-5 rounded text-purple-600 bg-gray-100 border-gray-300 focus:ring-purple-500" ${todo.completed ? 'checked' : ''}>
+                        <span class="ml-3 ${todo.completed ? 'line-through text-gray-400' : ''}">${todo.text}</span>
+                    </div>
+                    <button data-index="${index}" class="text-gray-400 hover:text-red-500 transition-colors">
+                       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>`;
+                todoListEl.appendChild(todoItem);
+            });
+        }
+        
+        async function saveTodos() {
+             if (db && userId && userId !== 'local-user') {
+                try {
+                    const todoDocRef = doc(db, `artifacts/${appId}/users/${userId}/todos/tasks`);
+                    await setDoc(todoDocRef, { list: todos });
+                } catch (error) {
+                    console.error("Error saving todos:", error);
+                }
+            } else {
+                // For local-only mode, we can use localStorage
+                localStorage.setItem(`todos-${appId}`, JSON.stringify(todos));
+            }
+        }
+        
+        function loadTodos() {
+             if (db && userId && userId !== 'local-user') {
+                const todoDocRef = doc(db, `artifacts/${appId}/users/${userId}/todos/tasks`);
+                if (unsubscribeTodos) unsubscribeTodos(); // Unsubscribe from previous listener
+                unsubscribeTodos = onSnapshot(todoDocRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        todos = docSnap.data().list || [];
+                    } else {
+                        // Doc doesn't exist, maybe first time user
+                        todos = [];
+                    }
+                    renderTodos();
+                }, (error) => {
+                    console.error("Error loading todos:", error);
+                });
+            } else {
+                const savedTodos = localStorage.getItem(`todos-${appId}`);
+                todos = savedTodos ? JSON.parse(savedTodos) : [];
+                renderTodos();
+            }
+        }
+        
+        todoForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = todoInput.value.trim();
+            if (text) {
+                todos.push({ text, completed: false });
+                todoInput.value = '';
+                renderTodos();
+                saveTodos();
+            }
+        });
+
+        todoListEl.addEventListener('click', (e) => {
+            const target = e.target;
+            if (target.type === 'checkbox') {
+                const index = target.dataset.index;
+                todos[index].completed = !todos[index].completed;
+                renderTodos();
+                saveTodos();
+            }
+            if (target.closest('button')) {
+                const index = target.closest('button').dataset.index;
+                todos.splice(index, 1);
+                renderTodos();
+                saveTodos();
+            }
+        });
+
+
+        // --- Event Listeners ---
+        startButton.addEventListener('click', startHourglass);
+        pauseButton.addEventListener('click', pauseHourglass);
+        resetButton.addEventListener('click', resetHourglass);
+        flipButton.addEventListener('click', flipHourglass);
+        durationInput.addEventListener('change', () => !isHourglassRunning && resetHourglass());
+        timeUnitSelect.addEventListener('change', () => !isHourglassRunning && resetHourglass());
+        pomoStartBtn.addEventListener('click', startPomodoro);
+        pomoPauseBtn.addEventListener('click', pausePomodoro);
+        pomoResetBtn.addEventListener('click', resetPomodoro);
+        
+        authorizeButton.addEventListener('click', handleAuthClick);
+        signoutButton.addEventListener('click', handleSignoutClick);
+        
+        // --- Initialisation ---
+        function init() {
+            setGreeting();
+            updateClock();
+            setInterval(updateClock, 1000);
+            fetchWeather();
+            resetHourglass();
+            resetPomodoro();
+            initializeFirebase();
+            
+            // Check for placeholder API keys and initialize Google Calendar integration
+            if (API_KEY === 'YOUR_API_KEY' || CLIENT_ID === 'YOUR_CLIENT_ID.apps.googleusercontent.com') {
+                authContainer.innerHTML = `
+                    <p class="text-red-500 font-semibold mb-2">Configuration Needed</p>
+                    <p class="text-gray-500 text-sm mb-4">Please replace the placeholder API_KEY and CLIENT_ID in the script with your Google Cloud credentials to enable calendar sync.</p>
+                     <button class="w-full bg-gray-400 text-white font-bold py-3 px-4 rounded-lg cursor-not-allowed">
+                        Sync with Google Calendar
+                    </button>
+                `;
+            } else {
+                // Load Google API scripts only if keys are present
+                window.onGapiLoaded = gapiLoaded;
+                window.onGisLoaded = gisLoaded;
+                
+                const gapiScript = document.createElement('script');
+                gapiScript.src = 'https://apis.google.com/js/api.js?onload=onGapiLoaded';
+                document.body.appendChild(gapiScript);
+
+                const gisScript = document.createElement('script');
+                gisScript.src = 'https://accounts.google.com/gsi/client?onload=onGisLoaded';
+                document.body.appendChild(gisScript);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
+
+
